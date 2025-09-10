@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Juego Memoria</title>
+
+  <style>
+    :root{
+      --ancho-carta:120px;
+      --alto-carta:160px;
+    }
+
+    *{box-sizing:border-box}
+
+    body{
+      margin:0;
+      font-family: system-ui, Arial, Helvetica, sans-serif;
+      color: #fff; /*Color letra*/
+      background: #0b243b url(carro.png) center/cover fixed no-repeat;
+    }
+
+    .capa{
+      min-height: 100dvh;
+      padding: 24px 16px 40px;
+      background: radial-gradient(transparent, rgba(0,0,0,0.7) 60%);
+    }
+
+    h1{ margin:0 0 10px; text-align: center; font-weight: 800; }
+
+    #panel{
+      display: flex;
+      flex-wrap: wrap;
+      gap:10px;
+      align-items: center;
+      justify-content: center;
+      background: rgba(0,0,0,0.55);
+      padding: 10px 12px;
+      border-radius: 10px;
+    }
+
+    #panel .dato{
+      background: #f2c0e9da;
+      padding: 4px 8px;
+      border-radius: 8px;
+      color: #000;
+    }
+
+    #btnComenzar{
+      cursor: pointer;
+      border: 0;
+      border-radius: 10px;
+      padding:8px 14px;
+      background: #cb29a3;
+      color: #160000;
+      font-weight: 700;
+    }
+
+    #tablero{
+      width: min(95vh,560px);
+      margin: 18px auto 10px;
+      display: grid;
+      grid-template-columns: repeat(4, var(--ancho-carta));
+      gap: 10px;
+      justify-content:center;
+    }
+
+    .carta{
+      width: var(--ancho-carta);
+      height: var(--alto-carta);
+      position: relative;
+      perspective: 800px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .reverso, .cara{
+      position: absolute;
+      inset: 0;
+      border-radius: 12px;
+      backface-visibility: hidden;
+      background: #becfe1 url('interrogante.jpg')center/cover no-repeat;
+      transition: transform 0.4s;
+    }
+
+    .cara{
+      transform: rotateY(180deg);
+      overflow: hidden;
+    }
+
+    .cara img{
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .carta.volteada .cara{ transform: rotateY(0); }
+    .carta.volteada .reverso{ transform: rotateY(180deg); }
+
+    .carta.acertada .cara{ filter: grayscale(0.2) brightness(1.05); }
+
+    .carta.acertada::after{
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: 12px;
+      background: url(ok.jpg) center/55px 55px no-repeat rgba(0,255,153,0.15);
+    }
+
+    table {
+      margin: 20px auto;
+      border-collapse: collapse;
+      width: 90%;
+      max-width: 600px;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    th,td {
+      border: 1px solid #000000;
+      padding: 8px 10px;
+      font-size: 14px;
+      text-align: left;
+    }
+
+    th {
+      background: #f2c0e9da;
+      color: rgb(9, 0, 0);
+    }
+
+    th:hover { background: #ffffff; }
+  </style>
+</head>
+
+<body>
+  <div class="capa">
+    <h1>JUEGO DE MEMORIA</h1>
+
+    <!-- PANEL SUPERIOR -->
+    <div id="panel">
+      <span id="datoJugador" class="dato">Jugador: --</span>
+      <span id="datoNivel" class="dato">Nivel: 1</span>
+      <span id="datoAciertos" class="dato">Aciertos: 0</span>
+      <span id="datoIntentos" class="dato">Intentos: 0</span>
+      <span id="datoTiempo" class="dato">Tiempo: 30</span>
+      <button id="btnComenzar">Comenzar</button>
+    </div>
+
+    <!-- TABLERO -->
+    <h3 class="center" style="margin:10px 0 6px">Tablero de Juego</h3>
+    <div id="tablero" aria-label="Tablero de cartas"></div>
+
+    <!-- TABLA DE JUGADORES -->
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Jugador</th>
+          <th>Nivel Alcanzado</th>
+          <th>Intentos</th>
+          <th>Aciertos</th>
+          <th>Tiempo Restante</th>
+        </tr>
+      </thead>
+      <tbody id="tablaJugadores"></tbody>
+    </table>
+  </div>
+
+  <!-- AUDIOS -->
+  <audio preload="auto" id="audioClickMp3" src="sonidos/click.mp3"></audio>
+  <audio preload="auto" id="audioCorrerMp3" src="sonidos/correr.mp3"></audio>
+  <audio preload="auto" id="audioDerrotaMp3" src="sonidos/derrota.mp3"></audio>
+  <audio preload="auto" id="audioErrorMp3" src="sonidos/error.mp3"></audio>
+  <audio preload="auto" id="audioJugarMp3" src="sonidos/jugar.mp3"></audio>
+  <audio preload="auto" id="audioSuccessMp3" src="sonidos/success.mp3"></audio>
+  <audio preload="auto" id="audioTriunfoMp3" src="sonidos/triunfo.mp3"></audio>
+
+<script>
+  /* VARIABLES GLOBALES */
+  let nombreJugador = "";
+  let nivelActual = 1;
+  let aciertosEnNivel = 0;
+  let intentosTotales = 0;
+  const tiempoPorNivel = 30;
+  let tiempoRestante = tiempoPorNivel;
+
+  let idReloj = null;
+  let cartasVolteadas = [];
+  let bloqueoTablero = false;
+
+  // Imagenes
+  const imagenesCarros = [
+    'carros/1.jpg','carros/2.jpg','carros/3.jpg',
+    'carros/4.jpg','carros/5.jpg','carros/6.jpg'
+  ];
+
+  const imagenesMotos = [
+    'motos/1.jpg','motos/2.jpg','motos/3.jpg',
+    'motos/4.jpg','motos/5.jpg','motos/6.jpg'
+  ];
+
+  const nivelesImagenes = [imagenesCarros, imagenesMotos];
+
+  /* REFERENCIAS DOM */
+  const elTablero        =document.getElementById('tablero');
+  const elBtnComenzar    =document.getElementById('btnComenzar');
+  const elDatoJugador    =document.getElementById('datoJugador');
+  const elDatoNivel      =document.getElementById('datoNivel');
+  const elDatoAciertos   =document.getElementById('datoAciertos');
+  const elDatoIntentos   =document.getElementById('datoIntentos');
+  const elDatoTiempo     =document.getElementById('datoTiempo');
+  const elTablaJugadores =document.getElementById('tablaJugadores');
+
+  /* AUDIOS */
+  const audioClickMp3   = document.getElementById('audioClickMp3');
+  const audioDerrotaMp3 = document.getElementById('audioDerrotaMp3');
+  const audioErrorMp3   = document.getElementById('audioErrorMp3');
+  const audioJugarMp3   = document.getElementById('audioJugarMp3');
+  const audioSuccessMp3 = document.getElementById('audioSuccessMp3');
+  const audioTriunfoMp3 = document.getElementById('audioTriunfoMp3');
+
+  /* EVENTO BOTÓN */
+  elBtnComenzar.addEventListener('click', iniciarJuego);
+
+  function iniciarJuego(){
+    const nombre = prompt('Ingresa tu nombre');
+    if(!nombre) return;
+
+    nombreJugador = nombre.trim();
+    nivelActual = 1;
+    aciertosEnNivel = 0;
+    intentosTotales = 0;
+    tiempoRestante = tiempoPorNivel;
+
+    try{ audioJugarMp3.play(); } catch(e){}
+
+    actualizarPanel();
+    crearTableroParaNivel(nivelActual);
+    iniciarReloj();
+  }
+
+  function actualizarPanel(){
+    elDatoJugador.textContent = "Jugador: " + (nombreJugador || "-");
+    elDatoNivel.textContent = "Nivel: " + nivelActual;
+    elDatoAciertos.textContent = "Aciertos: " + aciertosEnNivel;
+    elDatoIntentos.textContent = "Intentos: " + intentosTotales;
+    elDatoTiempo.textContent = "Tiempo: " + tiempoRestante;
+  }
+
+  function crearTableroParaNivel(nivel) {
+    elTablero.innerHTML = "";
+    cartasVolteadas = [];
+    bloqueoTablero = false;
+
+    const lista = nivelesImagenes[nivel - 1].slice();
+    const cartas = mezclar([...lista, ...lista]);
+
+    document.body.style.backgroundImage = 
+      (nivel === 1) ? "url('carros/1.jpg')" : "url('motos/1.jpg')";
+
+    cartas.forEach((ruta, i) => {
+      const carta = document.createElement('div');
+      carta.className = "carta";
+      carta.dataset.ruta = ruta;
+      carta.dataset.index = i;
+
+      const cara = document.createElement('div');
+      cara.className = "cara";
+      const img = document.createElement('img');
+      img.src = ruta;
+      cara.appendChild(img);
+
+      const reverso = document.createElement('div');
+      reverso.className = 'reverso';
+
+      carta.appendChild(cara);
+      carta.appendChild(reverso);
+
+      carta.addEventListener('click',() => voltearCarta(carta));
+      elTablero.appendChild(carta);
+    });
+  }
+
+  function mezclar(arr) {
+    return arr.sort(()=>Math.random() -0.5);
+  }
+
+  function voltearCarta(carta){
+    if(bloqueoTablero || carta.classList.contains("volteada") || carta.classList.contains("acertada")) return;
+
+    carta.classList.add("volteada");
+    audioClickMp3.play();
+    cartasVolteadas.push(carta);
+
+    if(cartasVolteadas.length === 2){
+      bloqueoTablero = true;
+      intentosTotales++;
+      actualizarPanel();
+
+      const [c1, c2] = cartasVolteadas;
+      if(c1.dataset.ruta === c2.dataset.ruta){
+        aciertosEnNivel++;
+        c1.classList.add("acertada");
+        c2.classList.add("acertada");
+        audioSuccessMp3.play();
+        cartasVolteadas = [];
+        bloqueoTablero = false;
+        actualizarPanel();
+
+        // ¿Se acabaron las parejas?
+        if(aciertosEnNivel === nivelesImagenes[nivelActual-1].length){
+          nivelSuperado();
+        }
+      } else {
+        audioErrorMp3.play();
+        setTimeout(()=>{
+          c1.classList.remove("volteada");
+          c2.classList.remove("volteada");
+          cartasVolteadas = [];
+          bloqueoTablero = false;
+        },1000);
+      }
+    }
+  }
+
+  function nivelSuperado(){
+    clearInterval(idReloj);
+    audioTriunfoMp3.play();
+    alert("¡Nivel " + nivelActual + " superado!");
+
+    if(nivelActual < nivelesImagenes.length){
+      nivelActual++;
+      aciertosEnNivel = 0;
+      tiempoRestante = tiempoPorNivel;
+      actualizarPanel();
+      crearTableroParaNivel(nivelActual);
+      iniciarReloj();
+    } else {
+      alert("🎉 ¡Has ganado el juego completo!");
+      registrarJugador();
+    }
+  }
+
+  function iniciarReloj(){
+    clearInterval(idReloj);
+    idReloj = setInterval(()=>{
+      tiempoRestante--;
+      if(tiempoRestante <= 0){
+        clearInterval(idReloj);
+        audioDerrotaMp3.play();
+        alert("Se acabó el tiempo 😢");
+        registrarJugador();
+      }
+      actualizarPanel();
+    },1000);
+  }
+
+  function registrarJugador(){
+    const fila = document.createElement("tr");
+    fila.innerHTML = `
+      <td>${elTablaJugadores.children.length+1}</td>
+      <td>${esc(nombreJugador)}</td>
+      <td>${nivelActual}</td>
+      <td>${intentosTotales}</td>
+      <td>${aciertosEnNivel}</td>
+      <td>${tiempoRestante}</td>
+    `;
+    elTablaJugadores.appendChild(fila);
+  }
+
+  function esc(t){ 
+    return (t+'').replace(/[&<>"']/g, 
+      s=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[s])
+    ); 
+  }
+</script>
+</body>
+</html>
